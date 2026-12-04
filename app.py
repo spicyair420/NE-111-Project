@@ -1,6 +1,6 @@
 import streamlit as st
 
-st.test('test')
+st.text('test')
 
 
 
