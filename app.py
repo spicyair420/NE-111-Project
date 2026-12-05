@@ -39,11 +39,17 @@ APP_CSS = """
     --secondary-background-color: #fffaf1;
     --primary-color: #9d381f;
 }
-[data-testid="stHeader"] { background: transparent; }
+[data-testid="stHeader"] { display: none; }
 [data-testid="stMainBlockContainer"] {
     max-width: 1290px;
     padding-top: 3.15rem;
     padding-bottom: 2.7rem;
+}
+.st-key-restart_control {
+    position: fixed;
+    top: .375rem;
+    right: 1rem;
+    z-index: 100;
 }
 .stApp :is(h1, h2, h3, h4, p, label) { color: #29221b; }
 .stApp :is(h1, h2, h3) {
@@ -247,6 +253,7 @@ class Workspace:
     upload_token: str = ""
     upload_error: str = ""
     notice: str = ""
+    has_plotted: bool = False
 
     @property
     def active(self) -> Dataset:
@@ -1398,19 +1405,13 @@ def dataset_color(index: int) -> str:
     return "#" + "".join(f"{round(channel * 255):02x}" for channel in channels)
 
 
-def reset_workspace(state: Workspace, image: PlotImage) -> None:
-    state.image = image
-    state.revision += 1
-    state.stage = 1
-    state.anchors = [None] * 4
-    state.values = [""] * 4
-    state.scales = ["Linear", "Linear"]
-    state.labels = ["X", "Y"]
-    state.target_anchor = 0
-    state.datasets = [Dataset(0, "Dataset 1", PALETTE[0])]
-    state.active_id = 0
-    state.next_id = 1
-    state.notice = ""
+def reset_workspace(state: Workspace, image: PlotImage | None = None) -> None:
+    fresh = Workspace(image=image, revision=state.revision + 1)
+    if image is not None:
+        fresh.stage = 1
+        fresh.datasets.append(Dataset(0, "Dataset 1", PALETTE[0]))
+        fresh.upload_token = image.digest
+    st.session_state.plot_workspace = fresh
 
 
 def workspace() -> Workspace:
@@ -1422,11 +1423,13 @@ def workspace() -> Workspace:
         # An open session from the old version may still have the sample selected.
         state = Workspace(revision=state.revision)
         st.session_state.plot_workspace = state
+    elif not hasattr(state, "has_plotted"):
+        state.has_plotted = any(series.points for series in state.datasets)
     return state
 
 
-def activate_upload(state: Workspace) -> None:
-    upload = st.session_state.get("plot_upload")
+def activate_upload(state: Workspace, key: str) -> None:
+    upload = st.session_state.get(key)
     state.upload_error = ""
     if upload is None:
         state.upload_token = ""
@@ -1441,7 +1444,6 @@ def activate_upload(state: Workspace) -> None:
         state.upload_error = str(error)
         return
     reset_workspace(state, image)
-    state.upload_token = digest
 
 
 def calibration_for(state: Workspace) -> tuple[Calibration | None, str]:
@@ -1494,6 +1496,7 @@ def record_pick(state: Workspace, fit: Calibration, event: dict) -> None:
         return
     state.active.points.append(pixel)
     state.active.editor_version += 1
+    state.has_plotted = True
     state.notice = ""
 
 
@@ -1602,6 +1605,12 @@ def panel_title(title: str, detail: str = "", *, status: bool = False) -> None:
 
 def render_header(state: Workspace, fit: Calibration | None) -> None:
     st.html(APP_CSS)
+    if state.has_plotted:
+        st.button(
+            "Restart", key="restart_control", icon=":material/restart_alt:",
+            help="Clear the image, calibration, and datasets.",
+            on_click=reset_workspace, args=(state,),
+        )
     st.html(
         f"""
         <header class="hero">
@@ -1631,13 +1640,14 @@ def render_load_panel(state: Workspace) -> None:
     panel_title("Load a plot")
     if state.image is not None:
         st.write("Upload an image to digitize a different graph.")
+    key = f"plot_upload_{state.revision}"
     st.file_uploader(
         "Plot image",
-        key="plot_upload",
+        key=key,
         type=IMAGE_EXTENSIONS,
         label_visibility="collapsed",
         on_change=activate_upload,
-        args=(state,),
+        args=(state, key),
     )
     st.caption("PNG, JPEG, GIF, TIFF, BMP or WebP · Color or grayscale")
     if state.upload_error:
