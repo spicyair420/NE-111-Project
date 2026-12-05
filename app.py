@@ -1642,7 +1642,7 @@ def render_load_panel(state: Workspace) -> None:
         on_change=activate_upload,
         args=(state, key),
     )
-    st.caption("PNG, JPEG, GIF, TIFF, BMP or WebP · Color or grayscale")
+    st.caption("PNG, JPEG, GIF, TIFF, BMP or WebP")
     if state.upload_error:
         st.error(state.upload_error)
     if state.image is not None:
