@@ -1,3 +1,5 @@
+"""Curious Coordinates, a single-page NE 111 plot digitizer."""
+
 import base64
 import colorsys
 import csv
@@ -10,9 +12,13 @@ import warnings
 from dataclasses import dataclass, field
 from html import escape as html_escape
 from pathlib import Path
+
 import pandas as pd
 import streamlit as st
-from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
+
+
+st.set_page_config(page_title="Curious Coordinates", page_icon="🍌", layout="wide")
 
 ANCHORS = ("X1", "X2", "Y1", "Y2")
 ANCHOR_COLORS = ("#a83d2b", "#a83d2b", "#28675e", "#28675e")
@@ -226,7 +232,7 @@ class Dataset:
 
 @dataclass
 class Workspace:
-    image: PlotImage
+    image: PlotImage | None = None
     stage: int = 0
     revision: int = 0
     anchors: list = field(default_factory=lambda: [None] * 4)
@@ -1349,71 +1355,6 @@ def render_plot_canvas(
         return event
     return None
 
-DEMO_NAME = "Banana ripening trial"
-DEMO_SIZE = (1140, 700)
-DEMO_BOUNDS = (138, 136, 1070, 595)
-DEMO_DATA = (
-    ("In the sun", ((1, 2), (2, 3.5), (3, 5.1), (4, 6.8), (5, 8.6), (6, 9.8), (7, 10.7))),
-    ("In the shade", ((1, 1.3), (2, 2.1), (3, 2.7), (4, 3.9), (5, 4.6), (6, 5.4), (7, 6.2))),
-)
-
-
-def demo_pixel(x: float, y: float) -> tuple[float, float]:
-    left, top, right, bottom = DEMO_BOUNDS
-    return left + x * (right - left) / 8, bottom - y * (bottom - top) / 12
-
-
-def plot_font(size: int, *, bold: bool = False):
-    try:
-        return ImageFont.truetype("DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf", size)
-    except OSError:
-        return ImageFont.load_default(size=size)
-
-
-@st.cache_data(show_spinner=False)
-def sample_plot_url() -> str:
-    image = Image.new("RGB", DEMO_SIZE, "#fffdf7")
-    draw = ImageDraw.Draw(image)
-    ink = "#3a2f25"
-    draw.text((55, 42), DEMO_NAME, font=plot_font(34, bold=True), fill=ink)
-    draw.text((56, 92), "Average score over seven days", font=plot_font(18), fill="#645747")
-    left, top, right, bottom = DEMO_BOUNDS
-    font = plot_font(18)
-    for x in range(9):
-        px, _ = demo_pixel(x, 0)
-        draw.line((px, top, px, bottom), fill="#e6dfd3", width=1)
-        draw.line((px, bottom, px, bottom + 7), fill=ink, width=2)
-        draw.text((px, bottom + 13), str(x), font=font, fill=ink, anchor="mt")
-    for y in range(0, 13, 2):
-        _, py = demo_pixel(0, y)
-        draw.line((left, py, right, py), fill="#e6dfd3", width=1)
-        draw.line((left - 7, py, left, py), fill=ink, width=2)
-        draw.text((left - 14, py), str(y), font=font, fill=ink, anchor="rm")
-    draw.line(((left, top), (left, bottom), (right, bottom)), fill=ink, width=3)
-    draw.text(((left + right) / 2, 654), "Time (days)", font=plot_font(20, bold=True), fill=ink, anchor="mt")
-
-    label = Image.new("RGBA", (190, 31))
-    ImageDraw.Draw(label).text((0, 0), "Ripeness score", font=plot_font(20, bold=True), fill=ink)
-    label = label.transpose(Image.Transpose.ROTATE_90)
-    image.paste(label, (55, round((top + bottom - label.height) / 2)), label)
-
-    for index, (name, values) in enumerate(DEMO_DATA):
-        color = ("#8b472e", "#39796b")[index]
-        pixels = [demo_pixel(x, y) for x, y in values]
-        draw.line(pixels, fill=color, width=3)
-        for x, y in pixels:
-            draw.ellipse((x - 7, y - 7, x + 7, y + 7), fill="#fffdf7", outline=color, width=3)
-        legend_x = 775 + index * 148
-        draw.line((legend_x, 90, legend_x + 23, 90), fill=color, width=3)
-        draw.ellipse((legend_x + 7, 85, legend_x + 16, 95), fill="#fffdf7", outline=color, width=2)
-        draw.text((legend_x + 31, 90), name, font=font, fill=ink, anchor="lm")
-    return png_url(image)
-
-
-def sample_plot() -> PlotImage:
-    return PlotImage(f"{DEMO_NAME}.png", "banana-demo", sample_plot_url(), *DEMO_SIZE)
-
-
 @st.cache_data(show_spinner=False)
 def hero_mascot() -> str:
     return mascot_url()
@@ -1457,14 +1398,14 @@ def dataset_color(index: int) -> str:
     return "#" + "".join(f"{round(channel * 255):02x}" for channel in channels)
 
 
-def reset_workspace(state: Workspace, image: PlotImage, stage: int = 0) -> None:
+def reset_workspace(state: Workspace, image: PlotImage) -> None:
     state.image = image
     state.revision += 1
-    state.stage = stage
+    state.stage = 1
     state.anchors = [None] * 4
-    state.values = ["0", "8", "0", "12"] if image.digest == "banana-demo" else [""] * 4
+    state.values = [""] * 4
     state.scales = ["Linear", "Linear"]
-    state.labels = ["Time (days)", "Ripeness score"] if image.digest == "banana-demo" else ["X", "Y"]
+    state.labels = ["X", "Y"]
     state.target_anchor = 0
     state.datasets = [Dataset(0, "Dataset 1", PALETTE[0])]
     state.active_id = 0
@@ -1473,11 +1414,15 @@ def reset_workspace(state: Workspace, image: PlotImage, stage: int = 0) -> None:
 
 
 def workspace() -> Workspace:
-    if "plot_workspace" not in st.session_state:
-        state = Workspace(sample_plot())
-        reset_workspace(state, state.image)
+    state = st.session_state.get("plot_workspace")
+    if state is None:
+        state = Workspace()
         st.session_state.plot_workspace = state
-    return st.session_state.plot_workspace
+    elif state.image is not None and state.image.digest == "banana-demo":
+        # An open session from the old version may still have the sample selected.
+        state = Workspace(revision=state.revision)
+        st.session_state.plot_workspace = state
+    return state
 
 
 def activate_upload(state: Workspace) -> None:
@@ -1495,24 +1440,8 @@ def activate_upload(state: Workspace) -> None:
     except ValueError as error:
         state.upload_error = str(error)
         return
-    reset_workspace(state, image, stage=1)
+    reset_workspace(state, image)
     state.upload_token = digest
-
-
-def load_example(state: Workspace, calibrated: bool) -> None:
-    reset_workspace(state, sample_plot(), stage=2 if calibrated else 0)
-    state.upload_token = ""
-    state.upload_error = ""
-    if not calibrated:
-        return
-    for index, data_point in enumerate(((0, 0), (8, 0), (0, 0), (0, 12))):
-        x, y = demo_pixel(*data_point)
-        state.anchors[index] = {"x": x, "y": y}
-    state.datasets = [
-        Dataset(index, name, dataset_color(index), [demo_pixel(*point) for point in values])
-        for index, (name, values) in enumerate(DEMO_DATA)
-    ]
-    state.next_id = len(state.datasets)
 
 
 def calibration_for(state: Workspace) -> tuple[Calibration | None, str]:
@@ -1692,7 +1621,7 @@ def render_header(state: Workspace, fit: Calibration | None) -> None:
                 key=f"stage_{index}",
                 type="primary" if state.stage == index else "secondary",
                 width="stretch",
-                disabled=index == 2 and fit is None,
+                disabled=(index == 1 and state.image is None) or (index == 2 and fit is None),
                 on_click=set_stage,
                 args=(state, index),
             )
@@ -1700,9 +1629,7 @@ def render_header(state: Workspace, fit: Calibration | None) -> None:
 
 def render_load_panel(state: Workspace) -> None:
     panel_title("Load a plot")
-    if state.image.digest == "banana-demo":
-        st.write("Upload a graph or try the banana experiment shown here.")
-    else:
+    if state.image is not None:
         st.write("Upload an image to digitize a different graph.")
     st.file_uploader(
         "Plot image",
@@ -1715,11 +1642,8 @@ def render_load_panel(state: Workspace) -> None:
     st.caption("PNG, JPEG, GIF, TIFF, BMP or WebP · Color or grayscale")
     if state.upload_error:
         st.error(state.upload_error)
-    st.button("Calibrate this plot", type="primary", width="stretch", on_click=set_stage, args=(state, 1))
-    if state.image.digest == "banana-demo":
-        st.button("Try the calibrated example", width="stretch", on_click=load_example, args=(state, True))
-    else:
-        st.button("Load the banana example", width="stretch", on_click=load_example, args=(state, False))
+    if state.image is not None:
+        st.button("Calibrate this plot", type="primary", width="stretch", on_click=set_stage, args=(state, 1))
 
 
 def render_calibration_panel(state: Workspace, fit: Calibration | None, problem: str) -> None:
@@ -1905,19 +1829,23 @@ def main() -> None:
     if state.stage == 2 and fit is None:
         state.stage = 1
     render_header(state, fit)
-    with st.container(key="workspace_row"):
-        plot_column, controls = st.columns((2.4, 1), gap="large")
-        with plot_column:
-            render_plot(state, fit)
-        with controls:
-            panel_key = "load_controls" if state.stage == 0 else "work_controls"
-            with st.container(border=True, key="control_panel"), st.container(key=panel_key):
-                if state.stage == 0:
-                    render_load_panel(state)
-                elif state.stage == 1:
-                    render_calibration_panel(state, fit, problem)
-                else:
-                    render_digitize_panel(state)
+    if state.image is None:
+        with st.container(border=True, key="control_panel"):
+            render_load_panel(state)
+    else:
+        with st.container(key="workspace_row"):
+            plot_column, controls = st.columns((2.4, 1), gap="large")
+            with plot_column:
+                render_plot(state, fit)
+            with controls:
+                panel_key = "load_controls" if state.stage == 0 else "work_controls"
+                with st.container(border=True, key="control_panel"), st.container(key=panel_key):
+                    if state.stage == 0:
+                        render_load_panel(state)
+                    elif state.stage == 1:
+                        render_calibration_panel(state, fit, problem)
+                    else:
+                        render_digitize_panel(state)
     if state.stage == 2 and fit:
         render_results(state, fit)
     if os.environ.get("NE111_PREVIEW_SOURCE_DOWNLOAD") == "1":
