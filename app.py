@@ -1,4 +1,4 @@
-"""Curious Coordinates, a single-page NE 111 plot digitizer."""
+# Streamlit Link: https://ne-111-project-jskpqgtjzq6hwectxyyacy.streamlit.app/
 
 import base64
 import colorsys
@@ -12,13 +12,9 @@ import warnings
 from dataclasses import dataclass, field
 from html import escape as html_escape
 from pathlib import Path
-
 import pandas as pd
 import streamlit as st
 from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
-
-
-st.set_page_config(page_title="Curious Coordinates", page_icon="🍌", layout="wide")
 
 ANCHORS = ("X1", "X2", "Y1", "Y2")
 ANCHOR_COLORS = ("#a83d2b", "#a83d2b", "#28675e", "#28675e")
@@ -392,7 +388,6 @@ class Calibration:
 
 
 def create_calibration(anchors: list[dict], values: list[float], scales: tuple[str, str]) -> Calibration:
-    """Build a Cartesian calibration from X1, X2, Y1, and Y2 image points."""
     if len(anchors) != 4 or len(values) != 4 or len(scales) != 2:
         raise ValueError("Set four calibration points, their values, and both axis scales.")
 
@@ -427,7 +422,6 @@ def create_calibration(anchors: list[dict], values: list[float], scales: tuple[s
     )
 
 def mascot_url() -> str:
-    """Draw an original field-guide mascot and return its transparent PNG."""
     scale = 3
     image = Image.new("RGBA", (430 * scale, 308 * scale))
     ink = "#3a251a"
@@ -1317,7 +1311,6 @@ def render_plot_canvas(
     on_pick=None,
     prompt: str | None = None,
 ) -> dict | None:
-    """Show the plot at its native coordinate scale and return a new point."""
     widget_key = "plot_digitizer_canvas"
     ack_key = "_plot_digitizer_canvas_ack"
 
