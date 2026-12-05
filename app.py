@@ -1,5 +1,3 @@
-"""Curious Coordinates, a single-page NE 111 plot digitizer."""
-
 import base64
 import colorsys
 import csv
@@ -12,13 +10,9 @@ import warnings
 from dataclasses import dataclass, field
 from html import escape as html_escape
 from pathlib import Path
-
 import pandas as pd
 import streamlit as st
 from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
-
-
-st.set_page_config(page_title="Curious Coordinates", page_icon="🍌", layout="wide")
 
 ANCHORS = ("X1", "X2", "Y1", "Y2")
 ANCHOR_COLORS = ("#a83d2b", "#a83d2b", "#28675e", "#28675e")
